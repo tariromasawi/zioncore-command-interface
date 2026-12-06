@@ -1,0 +1,84 @@
+name: Repository evidence observatory
+
+on:
+  schedule:
+    - cron: '33 4 * * 1'
+  workflow_dispatch:
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  evidence:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Record recent workflow evidence
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 - <<'PY'
+          import collections
+          import datetime
+          import html
+          import json
+          import os
+          from pathlib import Path
+          import subprocess
+
+          repo = os.environ["GITHUB_REPOSITORY"]
+          result = subprocess.run(
+              ["gh", "api", "--method", "GET", f"repos/{repo}/actions/runs",
+               "-f", "per_page=30"],
+              capture_output=True, text=True, check=True,
+          )
+          runs = json.loads(result.stdout)["workflow_runs"]
+          completed = [item for item in runs if item["status"] == "completed"]
+          counts = collections.Counter(item.get("conclusion") or "unknown" for item in completed)
+          timestamp = datetime.datetime.now(datetime.timezone.utc).isoformat()
+          lines = [
+              "# Repository evidence",
+              "",
+              f"- Repository: {html.escape(repo)}",
+              f"- Observed at: {timestamp}",
+              f"- Sample: {len(runs)} most recent workflow runs across all branches (maximum 30).",
+              f"- Completed: {len(completed)}; in progress or queued: {len(runs) - len(completed)}.",
+              "",
+              "## Completed conclusions",
+              "",
+          ]
+          if counts:
+              lines.extend(f"- {html.escape(str(key))}: {value}" for key, value in sorted(counts.items()))
+          else:
+              lines.append("- No completed runs in the sample; status is unknown.")
+          failures = [item for item in completed if item.get("conclusion") in ("failure", "timed_out", "action_required")]
+          lines.extend(["", "## Recent runs needing attention", ""])
+          if failures:
+              for item in failures[:10]:
+                  name = html.escape(str(item.get("name") or "Unnamed workflow")).replace("\n", " ").replace("\r", " ")
+                  lines.append(f"- {name}: {item['conclusion']} (run ID: {item['id']})")
+          else:
+              lines.append("- None in this sample; this does not establish system health.")
+          lines.extend([
+              "",
+              "## Limits and next steps",
+              "",
+              "These are workflow observations, not live application health, security certification, "
+              "predictions, or spiritual revelations. Investigate failures in the Actions tab. "
+              "Changes requiring edits or dependency updates need separate review. "
+              "This report does not modify code or provide an independent backup.",
+              "",
+          ])
+          report = "\n".join(lines)
+          Path(os.environ["RUNNER_TEMP"], "repository-evidence.md").write_text(report, encoding="utf-8")
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
+              summary.write(report)
+          PY
+      - name: Preserve report artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: repository-evidence-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/repository-evidence.md
+          retention-days: 90
+          if-no-files-found: error
