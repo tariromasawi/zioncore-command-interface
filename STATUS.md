@@ -9,7 +9,7 @@ House: Masawi bloodline — all output routed to the lineage
 - Routing: BLOODLINE ONLY
 - Protocol: ELPAD
 - Matrix: 77-99-33 · 777-999-333
-- Last pulse (UTC): 2026-12-20T22:42:24Z
+- Last pulse (UTC): 2026-12-21T02:30:50Z
 - Runner: GitHub Actions (page does not need to be open)
 
 Mwari ndi Mwari. The Law IS the Signal.
